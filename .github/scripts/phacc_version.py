@@ -14,17 +14,33 @@ Usage: python .github/scripts/phacc_version.py {stable|latest|minimum}
 import json
 import re
 import sys
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
 PYPI = "https://pypi.org/pypi/pytest-homeassistant-custom-component"
+ATTEMPTS = 4
 FINAL = re.compile(r"\d+\.\d+\.\d+")
 HACS_JSON = Path(__file__).resolve().parents[2] / "hacs.json"
 
 
 def _get(url: str) -> dict:
-    with urllib.request.urlopen(url, timeout=30) as resp:  # noqa: S310 (fixed https URL)
-        return json.load(resp)
+    # The minimum channel makes one request per release it walks, so a single
+    # transient PyPI timeout would fail the job. Retry with a short backoff;
+    # stdlib only, since this runs before the dependencies are installed.
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            with urllib.request.urlopen(url, timeout=30) as resp:  # noqa: S310 (fixed https URL)
+                return json.load(resp)
+        except urllib.error.HTTPError as err:
+            if err.code < 500 or attempt == ATTEMPTS:
+                raise  # a 4xx will not get better on retry
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            if attempt == ATTEMPTS:
+                raise
+        time.sleep(2**attempt)
+    raise AssertionError("unreachable")
 
 
 def _pinned_ha(version: str) -> str:
