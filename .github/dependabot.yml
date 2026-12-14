@@ -17,6 +17,11 @@ updates:
       - "dependencies"
       - "ci"
     open-pull-requests-limit: 5
+    # codeql-action/init and codeql-action/analyze must run the same version:
+    # the analyze step fails when it loads a config written by another init.
+    groups:
+      codeql-action:
+        patterns: ["github/codeql-action*"]
 
   # Python test dependencies declared in requirements_test.txt.
   - package-ecosystem: "pip"
