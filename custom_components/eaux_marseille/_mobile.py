@@ -18,7 +18,6 @@ Transport (retry/backoff, JSON parsing, HTTP-error mapping) is delegated to
 
 from __future__ import annotations
 
-import logging
 from datetime import datetime
 from typing import Any
 
@@ -31,8 +30,6 @@ from .exceptions import (
     EauxDeMarseilleApiError,
     EauxDeMarseilleAuthError,
 )
-
-_LOGGER = logging.getLogger(__name__)
 
 # The mobility API wraps every response in an envelope; this Code means OK.
 _SUCCESS_CODE = 100
