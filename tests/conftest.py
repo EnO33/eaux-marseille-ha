@@ -75,12 +75,15 @@ except (ImportError, ModuleNotFoundError):
         "homeassistant.helpers.typing",
         "homeassistant.helpers.update_coordinator",
         "homeassistant.data_entry_flow",
+        "homeassistant.setup",
         "homeassistant.util",
         "homeassistant.util.dt",
         # Stubbed so HA-only test modules (skipped locally via the
         # ha_required marker) still import cleanly during collection.
         "pytest_homeassistant",
         "pytest_homeassistant.common",
+        "pytest_homeassistant.components",
+        "pytest_homeassistant.components.diagnostics",
         "voluptuous",
     ):
         sys.modules[mod] = _ha

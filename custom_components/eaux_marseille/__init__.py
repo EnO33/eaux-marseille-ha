@@ -17,7 +17,7 @@ from homeassistant.helpers.typing import ConfigType
 from ._client_factory import build_client
 from ._migrate import async_migrate
 from .api import EauxDeMarseilleClient, MeterInfo
-from .const import CONF_CONTRACT_ID, DOMAIN
+from .const import DOMAIN
 from .coordinator import EauxDeMarseilleCoordinator
 from .services import async_register_services
 from .statistics import async_import_historical_statistics
@@ -89,7 +89,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: EauxDeMarseilleConfigEnt
     def _start_import(*_: Any) -> None:
         entry.async_create_background_task(
             hass,
-            async_import_historical_statistics(hass, client, entry.data[CONF_CONTRACT_ID]),
+            async_import_historical_statistics(hass, client, entry),
             "eaux_marseille statistics import",
         )
 

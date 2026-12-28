@@ -12,6 +12,7 @@ import pytest
 from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.statistics import statistics_during_period
 from homeassistant.components.recorder.tasks import SynchronizeTask
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
 from custom_components.eaux_marseille.api import EauxDeMarseilleApiError
@@ -49,8 +50,10 @@ def _without(missing: int, outcome: Exception | list):
     return _side_effect
 
 
-async def _import_and_read(hass: HomeAssistant, client: MagicMock, statistic_id: str) -> list:
-    assert await async_import_historical_statistics(hass, client, MOCK_CONTRACT_ID)
+async def _import_and_read(
+    hass: HomeAssistant, client: MagicMock, entry: ConfigEntry, statistic_id: str
+) -> list:
+    assert await async_import_historical_statistics(hass, client, entry)
     instance = get_instance(hass)
     # Queue the barrier unconditionally: async_block_till_done returns at once
     # while the recorder is still writing the last task of its queue.
@@ -85,6 +88,7 @@ async def _import_and_read(hass: HomeAssistant, client: MagicMock, statistic_id:
 async def test_missing_year_leaves_the_series_intact(
     hass: HomeAssistant,
     mock_client: MagicMock,
+    mock_config_entry,
     fetcher: str,
     statistic_id: str,
     outcome: Exception | list,
@@ -93,18 +97,20 @@ async def test_missing_year_leaves_the_series_intact(
     """A year the portal stops serving keeps its points and its share of the sums (#170)."""
     fetch = getattr(mock_client, fetcher)
     fetch.side_effect = _year_entries
-    complete = await _import_and_read(hass, mock_client, statistic_id)
+    complete = await _import_and_read(hass, mock_client, mock_config_entry, statistic_id)
     assert complete[-1][2] == 15.0 * (portal_now().year - 2023)
 
     fetch.side_effect = _without(missing, outcome)
-    assert await _import_and_read(hass, mock_client, statistic_id) == complete
+    assert await _import_and_read(hass, mock_client, mock_config_entry, statistic_id) == complete
 
 
-async def test_year_never_recorded_is_skipped(hass: HomeAssistant, mock_client: MagicMock) -> None:
+async def test_year_never_recorded_is_skipped(
+    hass: HomeAssistant, mock_client: MagicMock, mock_config_entry
+) -> None:
     """A year the portal rejects from the start (before the contract) is no obstacle."""
     mock_client.fetch_monthly_range.side_effect = _without(2024, EauxDeMarseilleApiError("400"))
 
-    rows = await _import_and_read(hass, mock_client, _MONTHLY_ID)
+    rows = await _import_and_read(hass, mock_client, mock_config_entry, _MONTHLY_ID)
 
     assert rows[0][1:] == (10.0, 10.0)
     assert rows[-1][2] == 15.0 * (portal_now().year - 2024)

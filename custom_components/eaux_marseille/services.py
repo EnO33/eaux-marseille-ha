@@ -24,7 +24,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.service import async_get_config_entry
 
 from ._client_factory import build_client
-from .const import CONF_CONTRACT_ID, DOMAIN
+from .const import DOMAIN
 from .statistics import async_import_historical_statistics
 
 if TYPE_CHECKING:
@@ -78,9 +78,7 @@ def async_register_services(hass: HomeAssistant) -> None:
         # GETs and we don't want them to interleave with a regular poll.
         client = build_client(entry)
         try:
-            imported = await async_import_historical_statistics(
-                hass, client, entry.data[CONF_CONTRACT_ID]
-            )
+            imported = await async_import_historical_statistics(hass, client, entry)
         finally:
             await client.close()
         if not imported:
