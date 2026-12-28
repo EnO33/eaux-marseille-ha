@@ -135,6 +135,7 @@ This pulls directly from the imported external statistic — no separate templat
 - An active account on one of the three customer portals (SEM, SEMM or Vivaigo)
 - Your contract number (visible on bills or in the portal URL after login)
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
 ### Via HACS (recommended)
@@ -152,6 +153,7 @@ Eaux de Marseille is in the default HACS store, so no custom repository is neede
 2. Copy the `custom_components/eaux_marseille` folder into your Home Assistant `config/custom_components/` directory
 3. **Restart Home Assistant**
 4. Continue to [Configuration](#configuration)
+<!-- ha-marketplace:exclude-end -->
 
 ## Configuration
 

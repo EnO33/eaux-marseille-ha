@@ -135,6 +135,7 @@ Cette carte lit directement la statistique externe importée — pas besoin de c
 - Un compte actif sur l'un des trois portails clients (SEM, SEMM ou Vivaigo)
 - Votre numéro de contrat (visible sur vos factures ou dans l'URL du portail après connexion)
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
 ### Via HACS (recommandé)
@@ -152,6 +153,7 @@ Eaux de Marseille est dans le dépôt HACS par défaut, aucun dépôt personnali
 2. Copiez le dossier `custom_components/eaux_marseille` dans le répertoire `config/custom_components/` de votre Home Assistant
 3. **Redémarrez Home Assistant**
 4. Continuez avec la [Configuration](#configuration)
+<!-- ha-marketplace:exclude-end -->
 
 ## Configuration
 
