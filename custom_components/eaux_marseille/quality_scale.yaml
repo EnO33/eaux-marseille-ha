@@ -8,9 +8,17 @@ rules:
   config-flow: done
   dependency-transparency: done
   docs-actions: done
+  docs-conditions:
+    status: exempt
+    comment: |
+      The integration does not register any condition.
   docs-high-level-description: done
   docs-installation-instructions: done
   docs-removal-instructions: done
+  docs-triggers:
+    status: exempt
+    comment: |
+      The integration does not register any trigger.
   entity-event-setup: done
   entity-unique-id: done
   has-entity-name: done
@@ -61,10 +69,7 @@ rules:
   entity-disabled-by-default: done
   entity-translations: done
   exception-translations: done
-  icon-translations:
-    status: exempt
-    comment: |
-      Icons are derived from device_class; no custom MDI icons in code.
+  icon-translations: done
   reconfiguration-flow: done
   repair-issues: done
   stale-devices:

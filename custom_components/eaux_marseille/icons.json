@@ -1,0 +1,20 @@
+{
+  "entity": {
+    "sensor": {
+      "daily_average_m3": {
+        "default": "mdi:chart-line"
+      },
+      "total_readings": {
+        "default": "mdi:counter"
+      }
+    }
+  },
+  "services": {
+    "refresh": {
+      "service": "mdi:refresh"
+    },
+    "reimport_statistics": {
+      "service": "mdi:database-import"
+    }
+  }
+}
