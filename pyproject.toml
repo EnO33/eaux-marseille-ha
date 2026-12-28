@@ -163,12 +163,14 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "Leaf modules (const/exceptions/models) have no intra-package imports"
+# models reads payloads through _payload, itself a leaf.
+name = "Leaf modules (const/exceptions/models/_payload) stay at the bottom"
 type = "forbidden"
 source_modules = [
     "custom_components.eaux_marseille.const",
     "custom_components.eaux_marseille.exceptions",
     "custom_components.eaux_marseille.models",
+    "custom_components.eaux_marseille._payload",
 ]
 forbidden_modules = [
     "custom_components.eaux_marseille.api",
@@ -216,6 +218,7 @@ source_modules = [
     "custom_components.eaux_marseille._portal_reads",
     "custom_components.eaux_marseille._connect",
     "custom_components.eaux_marseille._series",
+    "custom_components.eaux_marseille._payload",
 ]
 forbidden_modules = [
     "homeassistant",

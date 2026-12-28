@@ -24,6 +24,7 @@ from typing import Any
 import aiohttp
 
 from ._http import request_with_retry
+from ._payload import mapping, number, rows
 from ._session import SessionGuard
 from .const import PORTAL_TZ, MobileEndpoints, portal_now
 from .exceptions import (
@@ -72,12 +73,7 @@ class MobileClient:
         data = await self._guard.run(
             lambda: self._request("GET", f"/getSyntheseConsoUnite/{self._contract_id}")
         )
-        releves = (
-            data.get("Result", {}).get("SyntheseConso", {}).get("Releves")
-            if isinstance(data.get("Result"), dict)
-            else None
-        )
-        return [entry for r in releves or [] if (entry := _to_web_entry(r)) is not None]
+        return _to_web_entries(mapping(mapping(data.get("Result")).get("SyntheseConso")))
 
     async def daily_range(self, year: int) -> list[dict[str, Any]]:
         """Return every daily reading of ``year`` as web ``JOURNEE`` entries.
@@ -103,9 +99,7 @@ class MobileClient:
             "moisReleve": f"{month:02d}-{year}",
         }
         data = await self._request("POST", "/getListeReleves/", body=body)
-        result = data.get("Result")
-        releves = result.get("Releves") if isinstance(result, dict) else None
-        return [entry for r in releves or [] if (entry := _to_web_entry(r)) is not None]
+        return _to_web_entries(mapping(data.get("Result")))
 
     def _drop_token(self) -> None:
         self._token = None
@@ -165,6 +159,12 @@ class MobileClient:
         return data
 
 
+def _to_web_entries(container: dict[str, Any]) -> list[dict[str, Any]]:
+    """The usable readings of ``container["Releves"]``, as web ``JOURNEE`` entries."""
+    readings = map(_to_web_entry, rows(container.get("Releves")))
+    return [entry for entry in readings if entry is not None]
+
+
 def _to_web_entry(releve: dict[str, Any]) -> dict[str, Any] | None:
     """Translate one mobility reading into a web ``JOURNEE`` entry.
 
@@ -172,18 +172,18 @@ def _to_web_entry(releve: dict[str, Any]) -> dict[str, Any] | None:
     malformed row. ``valeurIndex`` is kept in litres and consumption
     converted to m³, matching the web chart the rest of the code expects.
     """
-    index_litres = _as_int(releve.get("ValeurIndex"))
+    # The litre index is served as a string.
+    index_litres = number(releve.get("ValeurIndex"))
     iso_date = _mobile_date_to_iso(releve.get("DateReleve"))
     if index_litres is None or iso_date is None:
         return None
-    consumption = releve.get("Consommation")
-    volume_m3 = (
-        round(consumption / _LITRES_PER_M3, 3) if isinstance(consumption, int | float) else None
-    )
+    consumption = number(releve.get("Consommation"))
     return {
         "dateReleve": iso_date,
-        "volumeConsoEnM3": volume_m3,
-        "valeurIndex": index_litres,
+        "volumeConsoEnM3": (
+            None if consumption is None else round(consumption / _LITRES_PER_M3, 3)
+        ),
+        "valeurIndex": int(index_litres),
     }
 
 
@@ -199,14 +199,4 @@ def _mobile_date_to_iso(value: object) -> str | None:
         day, month, year = (int(part) for part in value.split("/"))
         return datetime(year, month, day, tzinfo=PORTAL_TZ).isoformat()
     except ValueError:
-        return None
-
-
-def _as_int(value: str | int | float | None) -> int | None:
-    """Coerce a portal value (litre index is served as a string) to ``int``."""
-    if value is None:
-        return None
-    try:
-        return int(value)
-    except (TypeError, ValueError):
         return None
