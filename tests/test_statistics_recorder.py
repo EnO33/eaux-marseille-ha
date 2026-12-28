@@ -11,6 +11,7 @@ from unittest.mock import MagicMock
 import pytest
 from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.statistics import statistics_during_period
+from homeassistant.components.recorder.tasks import SynchronizeTask
 from homeassistant.core import HomeAssistant
 
 from custom_components.eaux_marseille.api import EauxDeMarseilleApiError
@@ -51,7 +52,11 @@ def _without(missing: int, outcome: Exception | list):
 async def _import_and_read(hass: HomeAssistant, client: MagicMock, statistic_id: str) -> list:
     assert await async_import_historical_statistics(hass, client, MOCK_CONTRACT_ID)
     instance = get_instance(hass)
-    await instance.async_block_till_done()
+    # Queue the barrier unconditionally: async_block_till_done returns at once
+    # while the recorder is still writing the last task of its queue.
+    written = hass.loop.create_future()
+    instance.queue_task(SynchronizeTask(written))
+    await written
     rows = await instance.async_add_executor_job(
         statistics_during_period,
         hass,

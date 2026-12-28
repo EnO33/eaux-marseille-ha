@@ -65,6 +65,7 @@ except (ImportError, ModuleNotFoundError):
         "homeassistant.components.recorder",
         "homeassistant.components.recorder.models",
         "homeassistant.components.recorder.statistics",
+        "homeassistant.components.recorder.tasks",
         "homeassistant.helpers",
         "homeassistant.helpers.device_registry",
         "homeassistant.helpers.entity_platform",
