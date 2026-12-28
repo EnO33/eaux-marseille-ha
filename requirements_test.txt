@@ -10,7 +10,7 @@ aioresponses>=0.7.9
 # newest. habluetooth 10 dropped habluetooth.util.recover_adapter, which the
 # phacc mock_bluetooth_adapters fixture still patches: every test errors at
 # setup. Drop this cap once phacc patches recover_adapter_with_result instead.
-habluetooth<10
+habluetooth<11
 
 # Runtime dependencies declared in custom_components/eaux_marseille/manifest.json.
 # Mirrored here so the CI test environment has them available without
