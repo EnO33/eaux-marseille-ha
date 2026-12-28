@@ -221,7 +221,7 @@ Utile pour :
 
 ### `eaux_marseille.reimport_statistics`
 
-Relance l'import historique des statistiques mensuelles. Par défaut, l'intégration n'importe que les nouveaux mois à chaque redémarrage — ce service force un re-fetch complet depuis janvier 2024.
+Relance l'import historique des statistiques mensuelles. L'intégration actualise déjà toute la série chaque jour et à chaque nouveau relevé ; cette action le fait immédiatement, depuis janvier 2024, et signale une erreur si l'import échoue.
 
 ```yaml
 action: eaux_marseille.reimport_statistics
