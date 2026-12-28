@@ -73,13 +73,14 @@ def _only_year(target_year: int, entries: list):
 async def test_import_creates_statistics(
     hass: HomeAssistant,
     mock_client: MagicMock,
+    mock_config_entry,
     mock_recorder,
     mock_add_external_stats,
 ) -> None:
     """Import creates statistics from monthly data."""
     mock_client.fetch_monthly_range.side_effect = _only_year(2024, MOCK_MONTHLY_ENTRIES)
 
-    await async_import_historical_statistics(hass, mock_client, MOCK_CONTRACT_ID)
+    await async_import_historical_statistics(hass, mock_client, mock_config_entry)
 
     mock_add_external_stats.assert_called_once()
     metadata, stats = (
@@ -110,6 +111,7 @@ async def test_import_creates_statistics(
 async def test_import_reimports_full_series_every_run(
     hass: HomeAssistant,
     mock_client: MagicMock,
+    mock_config_entry,
     mock_recorder,
     mock_add_external_stats,
 ) -> None:
@@ -121,12 +123,12 @@ async def test_import_reimports_full_series_every_run(
     series both times.
     """
     mock_client.fetch_monthly_range.side_effect = _only_year(2024, MOCK_MONTHLY_ENTRIES)
-    await async_import_historical_statistics(hass, mock_client, MOCK_CONTRACT_ID)
+    await async_import_historical_statistics(hass, mock_client, mock_config_entry)
     first = mock_add_external_stats.call_args.args[2]
 
     mock_add_external_stats.reset_mock()
     mock_client.fetch_monthly_range.side_effect = _only_year(2024, MOCK_MONTHLY_ENTRIES)
-    await async_import_historical_statistics(hass, mock_client, MOCK_CONTRACT_ID)
+    await async_import_historical_statistics(hass, mock_client, mock_config_entry)
     second = mock_add_external_stats.call_args.args[2]
 
     # Same full 3-month series each time — nothing is skipped on re-run.
@@ -138,13 +140,14 @@ async def test_import_reimports_full_series_every_run(
 async def test_import_no_data(
     hass: HomeAssistant,
     mock_client: MagicMock,
+    mock_config_entry,
     mock_recorder,
     mock_add_external_stats,
 ) -> None:
     """Import does nothing when the portal returns no entries for any year."""
     mock_client.fetch_monthly_range.return_value = []
 
-    assert await async_import_historical_statistics(hass, mock_client, MOCK_CONTRACT_ID)
+    assert await async_import_historical_statistics(hass, mock_client, mock_config_entry)
 
     mock_add_external_stats.assert_not_called()
 
@@ -152,6 +155,7 @@ async def test_import_no_data(
 async def test_import_handles_api_failure(
     hass: HomeAssistant,
     mock_client: MagicMock,
+    mock_config_entry,
     mock_recorder,
     mock_add_external_stats,
 ) -> None:
@@ -166,7 +170,7 @@ async def test_import_handles_api_failure(
 
     mock_client.fetch_monthly_range.side_effect = _side_effect
 
-    await async_import_historical_statistics(hass, mock_client, MOCK_CONTRACT_ID)
+    await async_import_historical_statistics(hass, mock_client, mock_config_entry)
 
     mock_add_external_stats.assert_called_once()
     stats = mock_add_external_stats.call_args.args[2]
@@ -176,6 +180,7 @@ async def test_import_handles_api_failure(
 async def test_daily_statistic_imported_when_telemetry_available(
     hass: HomeAssistant,
     mock_client: MagicMock,
+    mock_config_entry,
     mock_recorder,
     mock_add_external_stats,
 ) -> None:
@@ -195,7 +200,7 @@ async def test_daily_statistic_imported_when_telemetry_available(
         ],
     )
 
-    await async_import_historical_statistics(hass, mock_client, MOCK_CONTRACT_ID)
+    await async_import_historical_statistics(hass, mock_client, mock_config_entry)
 
     # Two imports: monthly first, then daily.
     assert mock_add_external_stats.call_count == 2
@@ -213,6 +218,7 @@ async def test_daily_statistic_imported_when_telemetry_available(
 async def test_no_daily_statistic_for_monthly_only_contract(
     hass: HomeAssistant,
     mock_client: MagicMock,
+    mock_config_entry,
     mock_recorder,
     mock_add_external_stats,
 ) -> None:
@@ -224,7 +230,7 @@ async def test_no_daily_statistic_for_monthly_only_contract(
     mock_client.fetch_monthly_range.side_effect = _only_year(2024, MOCK_MONTHLY_ENTRIES)
     mock_client.fetch_daily_range.return_value = []
 
-    await async_import_historical_statistics(hass, mock_client, MOCK_CONTRACT_ID)
+    await async_import_historical_statistics(hass, mock_client, mock_config_entry)
 
     assert mock_add_external_stats.call_count == 1
     mock_client.fetch_daily_range.assert_called()
@@ -233,6 +239,7 @@ async def test_no_daily_statistic_for_monthly_only_contract(
 async def test_import_dedupes_year_boundary_day(
     hass: HomeAssistant,
     mock_client: MagicMock,
+    mock_config_entry,
     mock_recorder,
     mock_add_external_stats,
 ) -> None:
@@ -258,7 +265,7 @@ async def test_import_dedupes_year_boundary_day(
 
     mock_client.fetch_monthly_range.side_effect = _side_effect
 
-    await async_import_historical_statistics(hass, mock_client, MOCK_CONTRACT_ID)
+    await async_import_historical_statistics(hass, mock_client, mock_config_entry)
 
     stats = mock_add_external_stats.call_args.args[2]
     # Three distinct days (31/12, 01/01, 02/01); the boundary day counts once.
@@ -271,6 +278,7 @@ async def test_import_dedupes_year_boundary_day(
 async def test_import_walks_up_to_the_portal_year(
     hass: HomeAssistant,
     mock_client: MagicMock,
+    mock_config_entry,
     mock_recorder,
     mock_add_external_stats,
 ) -> None:
@@ -278,7 +286,7 @@ async def test_import_walks_up_to_the_portal_year(
     UTC), the importer already fetches the new year."""
     mock_client.fetch_monthly_range.return_value = []
 
-    await async_import_historical_statistics(hass, mock_client, MOCK_CONTRACT_ID)
+    await async_import_historical_statistics(hass, mock_client, mock_config_entry)
 
     assert mock_client.fetch_monthly_range.call_args_list[-1].args == (2027,)
 
@@ -286,6 +294,7 @@ async def test_import_walks_up_to_the_portal_year(
 async def test_import_skips_entries_without_date(
     hass: HomeAssistant,
     mock_client: MagicMock,
+    mock_config_entry,
     mock_recorder,
     mock_add_external_stats,
 ) -> None:
@@ -299,7 +308,7 @@ async def test_import_skips_entries_without_date(
         ],
     )
 
-    await async_import_historical_statistics(hass, mock_client, MOCK_CONTRACT_ID)
+    await async_import_historical_statistics(hass, mock_client, mock_config_entry)
 
     mock_add_external_stats.assert_called_once()
     stats = mock_add_external_stats.call_args.args[2]
@@ -308,48 +317,60 @@ async def test_import_skips_entries_without_date(
 
 
 async def test_failure_of_every_year_raises_a_repair_issue(
-    hass: HomeAssistant, mock_client: MagicMock, mock_recorder, mock_add_external_stats
+    hass: HomeAssistant,
+    mock_client: MagicMock,
+    mock_config_entry,
+    mock_recorder,
+    mock_add_external_stats,
 ) -> None:
     """A complete outage is a failed import; the next success clears the issue (#170)."""
-    issue = (DOMAIN, f"statistics_import_failed_{MOCK_CONTRACT_ID}")
+    issue = (DOMAIN, f"statistics_import_failed_{mock_config_entry.entry_id}")
     mock_client.fetch_monthly_range.side_effect = EauxDeMarseilleApiError("portal down")
 
-    assert not await async_import_historical_statistics(hass, mock_client, MOCK_CONTRACT_ID)
+    assert not await async_import_historical_statistics(hass, mock_client, mock_config_entry)
     mock_add_external_stats.assert_not_called()
     assert ir.async_get(hass).async_get_issue(*issue) is not None
 
     mock_client.fetch_monthly_range.side_effect = _only_year(2024, MOCK_MONTHLY_ENTRIES)
-    assert await async_import_historical_statistics(hass, mock_client, MOCK_CONTRACT_ID)
+    assert await async_import_historical_statistics(hass, mock_client, mock_config_entry)
     assert ir.async_get(hass).async_get_issue(*issue) is None
 
 
 async def test_daily_failure_raises_no_issue(
-    hass: HomeAssistant, mock_client: MagicMock, mock_recorder, mock_add_external_stats
+    hass: HomeAssistant,
+    mock_client: MagicMock,
+    mock_config_entry,
+    mock_recorder,
+    mock_add_external_stats,
 ) -> None:
     """The daily series is best-effort: the import succeeds without it."""
     mock_client.fetch_monthly_range.side_effect = _only_year(2024, MOCK_MONTHLY_ENTRIES)
     mock_client.fetch_daily_range.side_effect = EauxDeMarseilleApiError("portal down")
 
-    assert await async_import_historical_statistics(hass, mock_client, MOCK_CONTRACT_ID)
+    assert await async_import_historical_statistics(hass, mock_client, mock_config_entry)
     mock_add_external_stats.assert_called_once()
 
 
 async def test_recorder_error_raises_a_repair_issue(
-    hass: HomeAssistant, mock_client: MagicMock, mock_recorder, mock_add_external_stats
+    hass: HomeAssistant,
+    mock_client: MagicMock,
+    mock_config_entry,
+    mock_recorder,
+    mock_add_external_stats,
 ) -> None:
     """An error while writing is reported, without the contract number in the log."""
     mock_client.fetch_monthly_range.side_effect = _only_year(2024, MOCK_MONTHLY_ENTRIES)
     mock_add_external_stats.side_effect = RuntimeError("database is locked")
 
-    assert not await async_import_historical_statistics(hass, mock_client, MOCK_CONTRACT_ID)
+    assert not await async_import_historical_statistics(hass, mock_client, mock_config_entry)
     assert ir.async_get(hass).issues
 
 
 async def test_without_recorder_nothing_is_imported(
-    hass: HomeAssistant, mock_client: MagicMock
+    hass: HomeAssistant, mock_client: MagicMock, mock_config_entry
 ) -> None:
     """No recorder is a choice of the user, not a failure to repair (#170)."""
-    assert not await async_import_historical_statistics(hass, mock_client, MOCK_CONTRACT_ID)
+    assert not await async_import_historical_statistics(hass, mock_client, mock_config_entry)
 
     mock_client.fetch_monthly_range.assert_not_called()
     assert not ir.async_get(hass).issues

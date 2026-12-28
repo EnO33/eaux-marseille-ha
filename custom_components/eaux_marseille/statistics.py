@@ -37,24 +37,25 @@ from homeassistant.components.recorder.statistics import (
     async_add_external_statistics,
     statistics_during_period,
 )
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfVolume
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
 from ._series import Points, cumulate, points_from_entries
 from .api import EauxDeMarseilleClient
-from .const import DOMAIN, PORTAL_TZ, portal_now
+from .const import CONF_CONTRACT_ID, DOMAIN, PORTAL_TZ, portal_now
 
 _LOGGER = logging.getLogger(__name__)
 
 _START_YEAR = 2024
-_ISSUE_STATS_IMPORT_FAILED = "statistics_import_failed_{contract_id}"
+_ISSUE_STATS_IMPORT_FAILED = "statistics_import_failed"
 
 
 async def async_import_historical_statistics(
     hass: HomeAssistant,
     client: EauxDeMarseilleClient,
-    contract_id: str,
+    entry: ConfigEntry,
 ) -> bool:
     """Re-import the full monthly statistics series into the HA recorder.
 
@@ -72,7 +73,9 @@ async def async_import_historical_statistics(
         _LOGGER.info("The recorder is not loaded: no statistics to import into")
         return False
 
-    issue_id = _ISSUE_STATS_IMPORT_FAILED.format(contract_id=contract_id)
+    contract_id: str = entry.data[CONF_CONTRACT_ID]
+    # Not the contract number: the diagnostics list the issue ids unredacted (#183).
+    issue_id = f"{_ISSUE_STATS_IMPORT_FAILED}_{entry.entry_id}"
     try:
         # Recorder may not be ready yet at HACS startup time.
         instance = get_instance(hass)
@@ -116,7 +119,7 @@ async def async_import_historical_statistics(
             issue_id,
             is_fixable=False,
             severity=ir.IssueSeverity.WARNING,
-            translation_key="statistics_import_failed",
+            translation_key=_ISSUE_STATS_IMPORT_FAILED,
             translation_placeholders={"contract_id": contract_id},
             learn_more_url="https://github.com/EnO33/eaux-marseille-ha/issues",
         )
