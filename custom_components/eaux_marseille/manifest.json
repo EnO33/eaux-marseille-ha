@@ -13,5 +13,5 @@
   "loggers": ["custom_components.eaux_marseille"],
   "quality_scale": "gold",
   "requirements": ["tenacity>=9.2.1"],
-  "version": "1.21.0"
+  "version": "1.22.0"
 }
