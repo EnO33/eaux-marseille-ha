@@ -23,12 +23,10 @@
       },
       "reconfigure": {
         "title": "Reconfigurer Eaux de Marseille",
-        "description": "Modifiez l'e-mail, le mot de passe, le numéro de contrat ou le fournisseur de cette entrée. L'historique des capteurs et les statistiques importées sont préservés.",
+        "description": "Modifiez les identifiants du portail pour {title}. L'historique des capteurs et les statistiques importées sont préservés. Pour suivre un autre contrat, ajoutez-le comme nouvelle entrée.",
         "data": {
-          "provider": "Fournisseur d'eau",
           "username": "Adresse e-mail",
-          "password": "Mot de passe",
-          "contract_id": "Numéro de contrat"
+          "password": "Mot de passe"
         }
       }
     },
@@ -41,8 +39,7 @@
     "abort": {
       "already_configured": "Ce contrat est déjà configuré.",
       "reauth_successful": "La réauthentification a réussi.",
-      "reconfigure_successful": "La reconfiguration a réussi.",
-      "reconfigure_unique_id_mismatch": "Une autre entrée existe déjà pour ce contrat sur ce fournisseur. Supprimez-la avant de reconfigurer."
+      "reconfigure_successful": "La reconfiguration a réussi."
     }
   },
   "selector": {

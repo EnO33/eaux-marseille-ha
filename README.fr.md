@@ -189,11 +189,13 @@ Si vous changez votre mot de passe du portail, Home Assistant détectera l'éche
 
 ### Reconfiguration
 
-Si vous devez changer l'adresse e-mail, le numéro de contrat ou même le fournisseur d'eau (par exemple un déménagement) sans perdre l'historique des capteurs ni les statistiques importées :
+Si l'adresse e-mail ou le mot de passe du portail change, mettez-les à jour sans perdre l'historique des capteurs ni les statistiques importées :
 
 1. **Paramètres → Appareils et services → Eaux de Marseille → menu ⋮ → Reconfigurer**
-2. Modifiez les champs souhaités ; le mot de passe est obligatoire (le même que sur le portail)
+2. Modifiez l'adresse e-mail si besoin et saisissez le mot de passe du portail
 3. Validez — l'intégration vérifie les nouveaux identifiants et recharge l'entrée en place
+
+Le numéro de contrat et le fournisseur d'eau identifient l'entrée et ne peuvent pas être modifiés. En cas de déménagement, ajoutez le nouveau contrat comme nouvelle entrée : l'ancienne garde son historique tant que vous ne la supprimez pas.
 
 ### Plusieurs contrats
 
