@@ -8,11 +8,12 @@ from __future__ import annotations
 from unittest.mock import MagicMock, patch
 
 import pytest
-from homeassistant.components.sensor import SensorDeviceClass
+from homeassistant.components.sensor import SensorDeviceClass, SensorStateClass
 from homeassistant.const import UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 
+from custom_components.eaux_marseille._sensor_descriptions import SENSOR_DESCRIPTIONS
 from custom_components.eaux_marseille.api import MeterInfo
 
 from .conftest import MOCK_CONSUMPTION, MOCK_CONTRACT_ID, MOCK_METER, setup_loaded_entry
@@ -161,3 +162,23 @@ async def test_sensor_values(
     assert int(float(state.state)) == 94
     assert state.attributes["device_class"] == SensorDeviceClass.DURATION
     assert state.attributes["unit_of_measurement"] == UnitOfTime.DAYS
+
+
+def test_restarting_counters_are_total_increasing() -> None:
+    """A counter that restarts from zero is TOTAL_INCREASING (#172).
+
+    As a TOTAL without ``last_reset``, its restart would be recorded as a
+    negative consumption in the long-term statistics.
+    """
+    increasing = {
+        description.key
+        for description in SENSOR_DESCRIPTIONS
+        if description.state_class is SensorStateClass.TOTAL_INCREASING
+    }
+    assert increasing == {
+        "current_month_m3",
+        "current_month_litres",
+        "current_year_m3",
+        "index_m3",
+        "index_precise_m3",
+    }
