@@ -59,7 +59,7 @@ jobs:
   # latest stable release, the latest release overall (a beta during HA's
   # beta week) and the minimum version declared in hacs.json. The stable
   # leg keeps the historical job names, which branch protection requires.
-  # See .github/scripts/phacc_version.py.
+  # See .github/actions/install-home-assistant.
   typecheck:
     name: Typecheck (mypy strict)${{ matrix.ha != 'stable' && format(' - HA {0}', matrix.ha) || '' }}
     runs-on: ubuntu-latest
@@ -72,14 +72,14 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          PHACC=$(python .github/scripts/phacc_version.py ${{ matrix.ha }})
-          pip install mypy -r requirements_test.txt "pytest-homeassistant-custom-component==$PHACC"
-          python -c "import homeassistant.const as c; print('Home Assistant', c.__version__)"
+      - name: Install Home Assistant
+        uses: ./.github/actions/install-home-assistant
+        with:
+          channel: ${{ matrix.ha }}
       - name: Mypy
-        run: python -m mypy custom_components/eaux_marseille/
+        run: |
+          python -m pip install mypy
+          python -m mypy custom_components/eaux_marseille/
 
   test:
     name: Pytest${{ matrix.ha != 'stable' && format(' - HA {0}', matrix.ha) || '' }}
@@ -95,19 +95,13 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          # Aligned with the Python version Home Assistant currently ships
-          # (HA 2026.x runs on Python 3.14). Older versions used to be in
-          # the matrix but recent pytest-homeassistant-custom-component
-          # releases require 3.14, which makes a multi-version matrix
-          # impractical without diverging dependency pins.
+          # The version Home Assistant currently ships and requires.
           python-version: "3.14"
 
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          PHACC=$(python .github/scripts/phacc_version.py ${{ matrix.ha }})
-          pip install -r requirements_test.txt "pytest-homeassistant-custom-component==$PHACC"
-          python -c "import homeassistant.const as c; print('Home Assistant', c.__version__)"
+      - name: Install Home Assistant
+        uses: ./.github/actions/install-home-assistant
+        with:
+          channel: ${{ matrix.ha }}
 
       - name: Run tests with coverage
         run: |

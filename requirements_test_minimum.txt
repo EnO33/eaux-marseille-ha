@@ -1,0 +1,11 @@
+# The "minimum" CI leg: the Home Assistant version declared in hacs.json.
+# pytest-homeassistant starts at 2026.11, so this leg uses its retired
+# predecessor, frozen on the release that pins that version. Raising the
+# hacs.json floor to 2026.11 or later removes this file.
+-r requirements_test_base.txt
+pytest-homeassistant-custom-component==0.13.336
+
+# habluetooth 10 dropped habluetooth.util.recover_adapter, which the frozen
+# package's mock_bluetooth_adapters fixture patches: every test would error at
+# setup.
+habluetooth<10
