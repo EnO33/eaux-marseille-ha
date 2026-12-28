@@ -1,0 +1,48 @@
+name: Install Home Assistant
+description: Install the test dependencies for one Home Assistant channel, and check which version came with them.
+
+inputs:
+  channel:
+    description: >-
+      stable (newest final release), latest (newest release, betas included)
+      or minimum (the version declared in hacs.json).
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install dependencies
+      shell: bash
+      env:
+        CHANNEL: ${{ inputs.channel }}
+      run: |
+        python -m pip install --upgrade pip
+        case "$CHANNEL" in
+          stable) pip install -r requirements_test.txt ;;
+          # A pre-release in the specifier lets pip pick a beta of this package only.
+          latest) pip install -r requirements_test.txt "pytest-homeassistant>=0.dev0" ;;
+          minimum) pip install -r requirements_test_minimum.txt ;;
+          *) echo "::error::Unknown channel '$CHANNEL'"; exit 1 ;;
+        esac
+
+    # The previous test package was retired without CI noticing, and the
+    # tests kept running on an old Home Assistant.
+    - name: Check the Home Assistant version
+      shell: bash
+      env:
+        CHANNEL: ${{ inputs.channel }}
+      run: |
+        newest() { pip index versions homeassistant "$@" | sed -n '1s/.*(\(.*\)).*/\1/p'; }
+        case "$CHANNEL" in
+          stable) expected=$(newest) ;;
+          latest) expected=$(newest --pre) ;;
+          minimum) expected=$(jq -r .homeassistant hacs.json) ;;
+        esac
+        installed=$(python -c "from importlib.metadata import version; print(version('homeassistant'))")
+        echo "Home Assistant $installed (expected $expected)"
+        if [[ "$installed" != "$expected" ]]; then
+          # Not every beta gets a test package: only warn there.
+          [[ "$CHANNEL" == "latest" ]] && level=warning || level=error
+          echo "::$level::Channel $CHANNEL runs Home Assistant $installed instead of $expected"
+          [[ "$level" == "warning" ]]
+        fi

@@ -1,26 +1,11 @@
-# pytest-homeassistant-custom-component pulls in pytest, pytest-cov and
-# pytest-asyncio with strict version pins of its own. We don't duplicate
-# those pins here — pip resolves to whatever the upstream package wants,
-# which keeps us aligned with the version Home Assistant core itself
-# tests against.
-pytest-homeassistant-custom-component>=0.13.336
-aioresponses>=0.7.9
+# The official Home Assistant test package, published from home-assistant/core.
+# Its version is the Home Assistant version it installs: the newest final
+# release here, the newest beta in the "latest" CI leg. It brings pytest and
+# its plugins with strict pins of its own, so none is listed here.
+-r requirements_test_base.txt
 
-# home-assistant-bluetooth only asks for habluetooth>=4.0, so pip picks the
-# newest. habluetooth 10 dropped habluetooth.util.recover_adapter, which the
-# phacc mock_bluetooth_adapters fixture still patches: every test errors at
-# setup. Drop this cap, and its ignore entry in .github/dependabot.yml, once
-# every phacc that CI installs has stopped patching recover_adapter. That
-# includes the old phacc of the "minimum" leg, so the hacs.json floor has to
-# move past it too.
-habluetooth<10
-
-# Runtime dependencies declared in custom_components/eaux_marseille/manifest.json.
-# Mirrored here so the CI test environment has them available without
-# pulling them in via Home Assistant's full manifest install.
-tenacity>=9.2.1
-
-# Type checking only: stubs/voluptuous re-exports probatio, the library Home
-# Assistant actually runs `voluptuous` as. HA >= 2026.9 already depends on it;
-# listed so mypy also works against environments that don't.
-probatio>=0.13.0
+# The bluetooth extra pins the habluetooth of that Home Assistant release.
+# Without it pip picks the newest one, which the package's autouse
+# mock_bluetooth_adapters fixture may not support yet: every test then errors
+# at setup.
+pytest-homeassistant[bluetooth]>=2026.12.3

@@ -1,7 +1,7 @@
 """Verify the runtime requirements are declared identically everywhere.
 
 ``manifest.json`` is what Home Assistant installs for users.
-``pyproject.toml`` (read by deptry) and ``requirements_test.txt`` (installed
+``pyproject.toml`` (read by deptry) and ``requirements_test_base.txt`` (installed
 by CI) mirror it. Dependabot bumps only the last two, so a drift would let
 CI test a floor users are not guaranteed to get.
 """
@@ -33,8 +33,8 @@ def _pyproject_requirements() -> set[str]:
 
 
 def _test_requirements_for(names: set[str]) -> set[str]:
-    """Return the ``requirements_test.txt`` lines pinning one of ``names``."""
-    lines = (_REPO / "requirements_test.txt").read_text(encoding="utf-8").splitlines()
+    """Return the ``requirements_test_base.txt`` lines pinning one of ``names``."""
+    lines = (_REPO / "requirements_test_base.txt").read_text(encoding="utf-8").splitlines()
     return {line.strip() for line in lines if line.strip() and _name(line) in names}
 
 

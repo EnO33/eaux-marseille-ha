@@ -9,13 +9,13 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.eaux_marseille._migrate import async_migrate
 from custom_components.eaux_marseille.const import DOMAIN
 from custom_components.eaux_marseille.statistics import daily_statistic_id
 
 from .conftest import MOCK_CONTRACT_ID
+from .harness import MockConfigEntry
 
 pytestmark = pytest.mark.ha_required
 

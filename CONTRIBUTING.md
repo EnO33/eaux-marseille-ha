@@ -21,7 +21,7 @@ pip install pytest pytest-asyncio pytest-cov aioresponses tenacity
 python -m pytest tests/api tests/test_mobile.py tests/test_models.py
 ```
 
-The `tests/conftest.py` stubs the `homeassistant.*` modules with `MagicMock` so the integration's source can be imported standalone. Tests that actually touch HA helpers are marked `@pytest.mark.ha_required` and **skipped** in this mode (you'll see `19 skipped`).
+The `tests/conftest.py` stubs the `homeassistant.*` modules with `MagicMock` so the integration's source can be imported standalone. Tests that actually touch HA helpers are marked `@pytest.mark.ha_required` and **skipped** in this mode (they show up as skipped).
 
 ### Full path — every test, like CI
 
@@ -32,7 +32,7 @@ pip install -r requirements_test.txt
 python -m pytest tests/
 ```
 
-You should see all 64 tests pass. If you see skips, your environment didn't pick up `pytest-homeassistant-custom-component`; double-check the install.
+Every test should pass. If you see skips, your environment didn't pick up `pytest-homeassistant`; double-check the install.
 
 The CI runs on **Python 3.14** (the version Home Assistant 2026.x ships). Local runs on 3.13 will work for the API-only tests but `requirements_test.txt` resolves to packages that require 3.14, so the full suite needs 3.14 too.
 
@@ -87,4 +87,4 @@ Bump rules:
 - Minor (X.**Y**.0) — new feature, new sensor, dependency added
 - Major (**X**.0.0) — breaking change for users (removed config option, renamed entity, etc.)
 
-The minimum HA version is bumped via `hacs.json` (`homeassistant` field) and the README "Requirements" line (both READMEs). Keep them in sync. CI tests that floor in the `minimum` leg, which installs the phacc release pinning exactly the `hacs.json` version: pick a version that phacc released (a `.0` usually is).
+The minimum HA version is bumped via `hacs.json` (`homeassistant` field) and the README "Requirements" line (both READMEs). Keep them in sync. CI tests that floor in the `minimum` leg. Below 2026.11 the leg installs the retired `pytest-homeassistant-custom-component`, frozen in `requirements_test_minimum.txt` on the release that pins the `hacs.json` version. From 2026.11 on, delete that file and install `pytest-homeassistant==<floor>` instead.

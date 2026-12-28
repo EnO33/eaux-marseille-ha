@@ -34,8 +34,7 @@ def _full_client_mock(mock_client: MagicMock):
     ``async_setup_entry`` which builds the client via
     ``_client_factory.build_client``. Without patching that second path
     the real client runs and opens a real socket —
-    pytest-homeassistant-custom-component fails the test on socket access
-    since 0.13.317.
+    Home Assistant's test package fails the test on socket access.
 
     The coordinator's update method and the statistics importer are
     patched alongside so the post-create setup is fully offline.

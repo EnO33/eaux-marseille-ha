@@ -43,8 +43,8 @@ if "stream_writer" in inspect.signature(_ClientResponse.__init__).parameters:
 # Detect whether a real Home Assistant installation is available.
 # When it is not (local dev on Windows), we stub the modules so that
 # the API client can still be imported and tested standalone.
-# CI (GitHub Actions) installs the real package via
-# pytest-homeassistant-custom-component.
+# CI (GitHub Actions) installs the real package along with its test
+# package (see ``harness``).
 # ------------------------------------------------------------------
 try:
     from homeassistant.core import HomeAssistant  # noqa: F401
@@ -76,8 +76,8 @@ except (ImportError, ModuleNotFoundError):
         "homeassistant.util.dt",
         # Stubbed so HA-only test modules (skipped locally via the
         # ha_required marker) still import cleanly during collection.
-        "pytest_homeassistant_custom_component",
-        "pytest_homeassistant_custom_component.common",
+        "pytest_homeassistant",
+        "pytest_homeassistant.common",
         "voluptuous",
     ):
         sys.modules[mod] = _ha
@@ -198,13 +198,14 @@ def new_year_in_paris(monkeypatch: pytest.MonkeyPatch) -> None:
 
 if HAS_HA:
     from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
 
     from custom_components.eaux_marseille.const import (
         CONF_CONTRACT_ID,
         CONF_PROVIDER,
         DOMAIN,
     )
+
+    from .harness import MockConfigEntry
 
     @pytest.fixture
     def mock_config_entry(hass):
