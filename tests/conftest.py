@@ -69,6 +69,7 @@ except (ImportError, ModuleNotFoundError):
         "homeassistant.helpers.device_registry",
         "homeassistant.helpers.entity_platform",
         "homeassistant.helpers.event",
+        "homeassistant.helpers.start",
         "homeassistant.helpers.typing",
         "homeassistant.helpers.update_coordinator",
         "homeassistant.data_entry_flow",

@@ -7,10 +7,12 @@ from datetime import timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, Platform
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.start import async_at_started
+from homeassistant.helpers.typing import ConfigType
 
 from ._client_factory import build_client
 from ._migrate import async_migrate
@@ -50,7 +52,7 @@ class EauxDeMarseilleData:
 type EauxDeMarseilleConfigEntry = ConfigEntry[EauxDeMarseilleData]
 
 
-async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     """Register integration-wide services.
 
     Called once when Home Assistant first loads the integration component
@@ -64,6 +66,9 @@ async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: EauxDeMarseilleConfigEntry) -> bool:
     """Set up Eaux de Marseille from a config entry."""
     client = build_client(entry)
+    # Registered first: Home Assistant also runs it when the setup below fails,
+    # and it retries a failed setup with a new client.
+    entry.async_on_unload(client.close)
 
     coordinator = EauxDeMarseilleCoordinator(hass, client)
     await coordinator.async_config_entry_first_refresh()
@@ -77,16 +82,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: EauxDeMarseilleConfigEnt
 
     # async_import_historical_statistics handles its own errors and
     # surfaces them as HA repair issues; no need to wrap a second time.
-    # Accepts any positional arg (None / Event / datetime) so the same
-    # callback works whether invoked directly, from the HA-started event,
-    # or from the daily time-interval tracker.
-    async def _run_import(*_: Any) -> None:
-        await async_import_historical_statistics(hass, client, entry.data[CONF_CONTRACT_ID])
+    # A background task of the entry: cancelled when the entry unloads, as
+    # the client is closed then. Accepts any positional arg (hass / datetime)
+    # so the same callback serves the HA-started helper and the daily timer.
+    @callback
+    def _start_import(*_: Any) -> None:
+        entry.async_create_background_task(
+            hass,
+            async_import_historical_statistics(hass, client, entry.data[CONF_CONTRACT_ID]),
+            "eaux_marseille statistics import",
+        )
 
-    if hass.is_running:
-        hass.async_create_task(_run_import())
-    else:
-        hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _run_import)
+    entry.async_on_unload(async_at_started(hass, _start_import))
 
     # Refresh the statistics as soon as the coordinator sees a newer
     # reading, instead of waiting up to a day for the safety-net timer
@@ -104,7 +111,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: EauxDeMarseilleConfigEnt
         if index is None or index == last_imported_index:
             return
         last_imported_index = index
-        hass.async_create_task(_run_import())
+        _start_import()
 
     entry.async_on_unload(coordinator.async_add_listener(_reimport_on_new_data))
 
@@ -112,7 +119,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: EauxDeMarseilleConfigEnt
     # past months still land and a fresh contract picks up its statistic
     # once the portal starts serving data — all without a restart. The
     # unsub is registered with the entry so the timer is cancelled on unload.
-    entry.async_on_unload(async_track_time_interval(hass, _run_import, _STATS_REIMPORT_INTERVAL))
+    entry.async_on_unload(async_track_time_interval(hass, _start_import, _STATS_REIMPORT_INTERVAL))
 
     return True
 
@@ -125,6 +132,4 @@ async def async_migrate_entry(hass: HomeAssistant, entry: EauxDeMarseilleConfigE
 async def async_unload_entry(hass: HomeAssistant, entry: EauxDeMarseilleConfigEntry) -> bool:
     """Unload a config entry."""
     unload_ok: bool = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    if unload_ok:
-        await entry.runtime_data.client.close()
     return unload_ok
