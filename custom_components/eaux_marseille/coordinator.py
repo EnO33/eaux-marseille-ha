@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from datetime import timedelta
 
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -25,10 +26,13 @@ SCAN_INTERVAL = timedelta(hours=1)
 class EauxDeMarseilleCoordinator(DataUpdateCoordinator[ConsumptionData]):
     """Coordinator that polls the Eaux de Marseille portal every hour."""
 
-    def __init__(self, hass: HomeAssistant, client: EauxDeMarseilleClient) -> None:
+    def __init__(
+        self, hass: HomeAssistant, entry: ConfigEntry, client: EauxDeMarseilleClient
+    ) -> None:
         super().__init__(
             hass,
             _LOGGER,
+            config_entry=entry,
             name=DOMAIN,
             update_interval=SCAN_INTERVAL,
         )

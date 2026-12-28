@@ -70,7 +70,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: EauxDeMarseilleConfigEnt
     # and it retries a failed setup with a new client.
     entry.async_on_unload(client.close)
 
-    coordinator = EauxDeMarseilleCoordinator(hass, client)
+    coordinator = EauxDeMarseilleCoordinator(hass, entry, client)
     await coordinator.async_config_entry_first_refresh()
 
     # The meter does not change between polls: read once, for the device info.
