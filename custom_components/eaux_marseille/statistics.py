@@ -14,7 +14,8 @@ froze those months on stale partial values (#31). Re-deriving the
 whole series from the live data each run keeps the Energy dashboard
 correct and is self-healing for already-corrupted statistics. Only the
 years before last are served from the client's memory (#98): the portal
-no longer revises them.
+no longer revises them. A year the portal does not serve keeps the points
+already recorded (#170).
 """
 
 from __future__ import annotations
@@ -32,11 +33,15 @@ from homeassistant.components.recorder.models import (
     StatisticMeanType,
     StatisticMetaData,
 )
-from homeassistant.components.recorder.statistics import async_add_external_statistics
+from homeassistant.components.recorder.statistics import (
+    async_add_external_statistics,
+    statistics_during_period,
+)
 from homeassistant.const import UnitOfVolume
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
+from ._series import Points, cumulate, points_from_entries
 from .api import EauxDeMarseilleClient
 from .const import DOMAIN, PORTAL_TZ, portal_now
 
@@ -63,55 +68,48 @@ async def async_import_historical_statistics(
 
     Returns whether the import succeeded, for the callers that report it.
     """
+    if "recorder" not in hass.config.components:
+        _LOGGER.info("The recorder is not loaded: no statistics to import into")
+        return False
+
     issue_id = _ISSUE_STATS_IMPORT_FAILED.format(contract_id=contract_id)
     try:
         # Recorder may not be ready yet at HACS startup time.
         instance = get_instance(hass)
         await instance.async_db_ready
+        # Let queued writes land first, such as the clearing done by a
+        # migration: the import may read the recorded points back.
+        await instance.async_block_till_done()
 
         _LOGGER.debug("Starting statistics (re)import")
-
-        stats = await _collect_series(client.fetch_monthly_range, client.redact)
-        if stats:
-            statistic_id = f"{DOMAIN}:monthly_consumption_{contract_id}"
-            async_add_external_statistics(
-                hass,
-                _build_metadata(contract_id, statistic_id, "Monthly consumption"),
-                stats,
-            )
-            _LOGGER.info(
-                "Imported %d monthly statistics (total sum: %s m³)",
-                len(stats),
-                stats[-1]["sum"],
-            )
-        else:
-            _LOGGER.debug("No monthly statistics available to import")
-
-        # Contracts whose meter exposes daily telemetry (JOURNEE
-        # granularity) also get a daily statistic. There's no upfront
-        # probe: ``fetch_daily_range`` is tolerant and returns an empty
-        # list for contracts without it, so a monthly-only contract just
-        # yields no daily series and we skip the import.
-        daily_stats = await _collect_series(client.fetch_daily_range, client.redact)
-        if daily_stats:
-            statistic_id = daily_statistic_id(contract_id)
-            async_add_external_statistics(
-                hass,
-                _build_metadata(contract_id, statistic_id, "Daily consumption"),
-                daily_stats,
-            )
-            _LOGGER.info(
-                "Imported %d daily statistics (total sum: %s m³)",
-                len(daily_stats),
-                daily_stats[-1]["sum"],
-            )
-        else:
-            _LOGGER.debug("No daily telemetry to import")
+        imported = await _import_series(
+            hass,
+            client,
+            f"{DOMAIN}:monthly_consumption_{contract_id}",
+            f"Eaux de Marseille {contract_id} — Monthly consumption",
+            client.fetch_monthly_range,
+        )
+        # Contracts whose meter exposes daily telemetry (JOURNEE granularity)
+        # also get a daily statistic. ``fetch_daily_range`` returns no entries
+        # for the others: best-effort, so its failures raise no issue.
+        await _import_series(
+            hass,
+            client,
+            daily_statistic_id(contract_id),
+            f"Eaux de Marseille {contract_id} — Daily consumption",
+            client.fetch_daily_range,
+        )
     except Exception as err:
         # No traceback: the chained errors would print the contract number.
         _LOGGER.error(  # noqa: TRY400
             "Error during historical statistics import: %s", client.redact(repr(err))
         )
+        imported = False
+
+    if imported:
+        # Clear any previously raised repair issue.
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+    else:
         ir.async_create_issue(
             hass,
             DOMAIN,
@@ -122,10 +120,7 @@ async def async_import_historical_statistics(
             translation_placeholders={"contract_id": contract_id},
             learn_more_url="https://github.com/EnO33/eaux-marseille-ha/issues",
         )
-        return False
-    # On success, clear any previously raised repair issue.
-    ir.async_delete_issue(hass, DOMAIN, issue_id)
-    return True
+    return imported
 
 
 def daily_statistic_id(contract_id: str) -> str:
@@ -133,85 +128,69 @@ def daily_statistic_id(contract_id: str) -> str:
     return f"{DOMAIN}:daily_consumption_{contract_id}"
 
 
-async def _collect_series(
+async def _import_series(
+    hass: HomeAssistant,
+    client: EauxDeMarseilleClient,
+    statistic_id: str,
+    name: str,
     fetch_range: Callable[[int], Awaitable[list[dict[str, Any]]]],
-    redact: Callable[[str], str],
-) -> list[StatisticData]:
-    """Fetch every entry from ``_START_YEAR`` to now and build the series.
+) -> bool:
+    """Rebuild one statistic from ``_START_YEAR`` to now; ``False`` if every year failed.
 
-    ``fetch_range`` is a per-year fetcher (monthly or daily — same entry
-    shape either way). The cumulative ``sum`` is recomputed from zero
-    over the full series every time, so overwriting the recorder points
-    yields an internally consistent set whatever the portal has revised
-    since the last run.
-
-    Entries are deduplicated by reading date and then accumulated in
-    chronological order. Two reasons:
-
-    * The portal serves the JOURNEE series newest-first; feeding that
-      order into a running sum would assign the largest sum to the
-      earliest day, leaving a statistic whose cumulative total decreases
-      over time (it reads as empty/broken in the Energy dashboard).
-    * Two yearly fetches may return the same boundary day (while year
-      windows were bounded in UTC, ``2026-01-01T00:00:00+01:00`` fell
-      inside the prior year's window). Without dedup that day would be
-      counted twice and inflate the cumulative total.
+    The cumulative ``sum`` is recomputed from zero every time, so overwriting
+    the recorder points yields a consistent set whatever the portal revised.
+    A year the portal does not serve (outage, rejection, history no longer
+    kept) contributes the points already recorded: without them every later
+    sum would drop by the volume of that year (#170).
     """
-    by_date: dict[str, dict[str, Any]] = {}
-    current_year = portal_now().year
+    points: Points = {}
+    years = range(_START_YEAR, portal_now().year + 1)
+    failures = 0
 
-    for year in range(_START_YEAR, current_year + 1):
+    for year in years:
+        entries: list[dict[str, Any]] = []
         try:
             entries = await fetch_range(year)
         except Exception as err:
-            _LOGGER.warning("Could not fetch history for %d: %s", year, redact(str(err)))
-            continue
+            _LOGGER.warning("Could not fetch history for %d: %s", year, client.redact(str(err)))
+            failures += 1
         _LOGGER.debug("Year %d: fetched %d entries", year, len(entries))
+        points |= points_from_entries(entries) or await _recorded_points(hass, statistic_id, year)
 
-        for entry in entries:
-            date = entry.get("dateReleve", "")
-            if date:
-                by_date[date] = entry
-
-    stats: list[StatisticData] = []
-    running_sum = 0.0
-    for date in sorted(by_date):
-        stat = _entry_to_stat(by_date[date], running_sum)
-        if stat is None:
-            continue
-        running_sum = stat["sum"]
-        stats.append(stat)
-
-    return stats
+    if failures == len(years):
+        return False
+    if points:
+        stats = [
+            StatisticData(start=start, state=consumption, sum=total)
+            for start, consumption, total in cumulate(points)
+        ]
+        async_add_external_statistics(hass, _build_metadata(statistic_id, name), stats)
+        _LOGGER.info(
+            "Imported %d points into a statistic (total sum: %s m³)", len(stats), stats[-1]["sum"]
+        )
+    return True
 
 
-def _entry_to_stat(
-    entry: dict[str, Any],
-    running_sum: float,
-) -> StatisticData | None:
-    """Convert a portal entry to :class:`StatisticData`, or skip it."""
-    date_str = entry.get("dateReleve", "")
-    value = entry.get("volumeConsoEnM3")
-    if not date_str or value is None:
-        return None
-
-    dt = datetime.fromisoformat(date_str)
-    if dt.tzinfo is None:
-        # Every source dates in portal time; should one ever drop the offset,
-        # read it as Paris time, not the host's (#130).
-        dt = dt.replace(tzinfo=PORTAL_TZ)
-    # Recorder requires timestamps aligned to the hour.
-    dt = dt.astimezone(UTC).replace(minute=0, second=0, microsecond=0)
-
-    consumption = round(float(value), 3)
-    return StatisticData(
-        start=dt,
-        state=consumption,
-        sum=round(running_sum + consumption, 3),
+async def _recorded_points(hass: HomeAssistant, statistic_id: str, year: int) -> Points:
+    """The points the recorder already holds for ``year``."""
+    recorded = await get_instance(hass).async_add_executor_job(
+        statistics_during_period,
+        hass,
+        datetime(year, 1, 1, tzinfo=PORTAL_TZ),
+        datetime(year + 1, 1, 1, tzinfo=PORTAL_TZ),
+        {statistic_id},
+        "hour",
+        {"volume": UnitOfVolume.CUBIC_METERS},
+        {"state"},
     )
+    return {
+        datetime.fromtimestamp(row["start"], UTC): state
+        for row in recorded.get(statistic_id, [])
+        if (state := row.get("state")) is not None
+    }
 
 
-def _build_metadata(contract_id: str, statistic_id: str, label: str) -> StatisticMetaData:
+def _build_metadata(statistic_id: str, name: str) -> StatisticMetaData:
     """Build the recorder metadata for a consumption statistic.
 
     ``mean_type=StatisticMeanType.NONE`` is the canonical replacement for
@@ -233,7 +212,7 @@ def _build_metadata(contract_id: str, statistic_id: str, label: str) -> Statisti
     metadata: StatisticMetaData = {
         "mean_type": StatisticMeanType.NONE,
         "has_sum": True,
-        "name": f"Eaux de Marseille {contract_id} — {label}",
+        "name": name,
         "source": DOMAIN,
         "statistic_id": statistic_id,
         "unit_class": "volume",
