@@ -186,6 +186,7 @@ forbidden_modules = [
     "custom_components.eaux_marseille._connect",
     "custom_components.eaux_marseille._client_factory",
     "custom_components.eaux_marseille._migrate",
+    "custom_components.eaux_marseille._series",
     "custom_components.eaux_marseille.coordinator",
     "custom_components.eaux_marseille.config_flow",
     "custom_components.eaux_marseille.sensor",
@@ -214,6 +215,7 @@ source_modules = [
     "custom_components.eaux_marseille._daily",
     "custom_components.eaux_marseille._portal_reads",
     "custom_components.eaux_marseille._connect",
+    "custom_components.eaux_marseille._series",
 ]
 forbidden_modules = [
     "homeassistant",

@@ -6,18 +6,16 @@ These tests require a full Home Assistant environment and only run in CI.
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
-from unittest.mock import MagicMock, PropertyMock, patch
+from unittest.mock import AsyncMock, MagicMock, PropertyMock, patch
 
 import pytest
 from homeassistant.components.recorder.models import StatisticMeanType
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
 
+from custom_components.eaux_marseille.api import EauxDeMarseilleApiError
 from custom_components.eaux_marseille.const import DOMAIN
-from custom_components.eaux_marseille.statistics import (
-    _entry_to_stat,
-    async_import_historical_statistics,
-)
+from custom_components.eaux_marseille.statistics import async_import_historical_statistics
 
 from .conftest import MOCK_CONTRACT_ID, MOCK_MONTHLY_ENTRIES
 
@@ -32,11 +30,20 @@ def mock_recorder(hass: HomeAssistant):
     future = asyncio.get_event_loop().create_future()
     future.set_result(True)
     type(instance).async_db_ready = PropertyMock(return_value=future)
+    instance.async_block_till_done = AsyncMock()
     instance.async_add_executor_job = hass.async_add_executor_job
+    hass.config.components.add("recorder")
 
-    with patch(
-        "custom_components.eaux_marseille.statistics.get_instance",
-        return_value=instance,
+    with (
+        patch(
+            "custom_components.eaux_marseille.statistics.get_instance",
+            return_value=instance,
+        ),
+        # Nothing recorded yet; test_statistics_recorder.py runs a real recorder.
+        patch(
+            "custom_components.eaux_marseille.statistics.statistics_during_period",
+            return_value={},
+        ),
     ):
         yield instance
 
@@ -137,7 +144,7 @@ async def test_import_no_data(
     """Import does nothing when the portal returns no entries for any year."""
     mock_client.fetch_monthly_range.return_value = []
 
-    await async_import_historical_statistics(hass, mock_client, MOCK_CONTRACT_ID)
+    assert await async_import_historical_statistics(hass, mock_client, MOCK_CONTRACT_ID)
 
     mock_add_external_stats.assert_not_called()
 
@@ -300,14 +307,49 @@ async def test_import_skips_entries_without_date(
     assert stats[0]["state"] == 4.5
 
 
-@pytest.mark.parametrize(
-    "date",
-    ["2026-09-19T00:00:00", "2026-09-19T00:00:00+02:00"],
-    ids=["naive", "aware"],
-)
-def test_entry_start_is_portal_midnight_whatever_the_host_zone(date: str) -> None:
-    """A date without offset is Paris time, not the host's (CI runs in UTC) (#130)."""
-    stat = _entry_to_stat({"dateReleve": date, "volumeConsoEnM3": 1.0}, 0.0)
+async def test_failure_of_every_year_raises_a_repair_issue(
+    hass: HomeAssistant, mock_client: MagicMock, mock_recorder, mock_add_external_stats
+) -> None:
+    """A complete outage is a failed import; the next success clears the issue (#170)."""
+    issue = (DOMAIN, f"statistics_import_failed_{MOCK_CONTRACT_ID}")
+    mock_client.fetch_monthly_range.side_effect = EauxDeMarseilleApiError("portal down")
 
-    assert stat is not None
-    assert stat["start"] == datetime(2026, 9, 18, 22, tzinfo=UTC)
+    assert not await async_import_historical_statistics(hass, mock_client, MOCK_CONTRACT_ID)
+    mock_add_external_stats.assert_not_called()
+    assert ir.async_get(hass).async_get_issue(*issue) is not None
+
+    mock_client.fetch_monthly_range.side_effect = _only_year(2024, MOCK_MONTHLY_ENTRIES)
+    assert await async_import_historical_statistics(hass, mock_client, MOCK_CONTRACT_ID)
+    assert ir.async_get(hass).async_get_issue(*issue) is None
+
+
+async def test_daily_failure_raises_no_issue(
+    hass: HomeAssistant, mock_client: MagicMock, mock_recorder, mock_add_external_stats
+) -> None:
+    """The daily series is best-effort: the import succeeds without it."""
+    mock_client.fetch_monthly_range.side_effect = _only_year(2024, MOCK_MONTHLY_ENTRIES)
+    mock_client.fetch_daily_range.side_effect = EauxDeMarseilleApiError("portal down")
+
+    assert await async_import_historical_statistics(hass, mock_client, MOCK_CONTRACT_ID)
+    mock_add_external_stats.assert_called_once()
+
+
+async def test_recorder_error_raises_a_repair_issue(
+    hass: HomeAssistant, mock_client: MagicMock, mock_recorder, mock_add_external_stats
+) -> None:
+    """An error while writing is reported, without the contract number in the log."""
+    mock_client.fetch_monthly_range.side_effect = _only_year(2024, MOCK_MONTHLY_ENTRIES)
+    mock_add_external_stats.side_effect = RuntimeError("database is locked")
+
+    assert not await async_import_historical_statistics(hass, mock_client, MOCK_CONTRACT_ID)
+    assert ir.async_get(hass).issues
+
+
+async def test_without_recorder_nothing_is_imported(
+    hass: HomeAssistant, mock_client: MagicMock
+) -> None:
+    """No recorder is a choice of the user, not a failure to repair (#170)."""
+    assert not await async_import_historical_statistics(hass, mock_client, MOCK_CONTRACT_ID)
+
+    mock_client.fetch_monthly_range.assert_not_called()
+    assert not ir.async_get(hass).issues
