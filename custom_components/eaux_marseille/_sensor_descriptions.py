@@ -35,6 +35,7 @@ def _water_total(
     precision: int,
     value_fn: Callable[[ConsumptionData], float | int | None],
     *,
+    state_class: SensorStateClass = SensorStateClass.TOTAL,
     enabled_by_default: bool = True,
 ) -> EauxDeMarseilleEntityDescription:
     """Helper: a totals-class water sensor (m³ or L)."""
@@ -43,7 +44,7 @@ def _water_total(
         translation_key=key,
         native_unit_of_measurement=unit,
         device_class=SensorDeviceClass.WATER,
-        state_class=SensorStateClass.TOTAL,
+        state_class=state_class,
         suggested_display_precision=precision,
         entity_registry_enabled_default=enabled_by_default,
         value_fn=value_fn,
@@ -51,7 +52,16 @@ def _water_total(
 
 
 SENSOR_DESCRIPTIONS: tuple[EauxDeMarseilleEntityDescription, ...] = (
-    _water_total("current_month_m3", UnitOfVolume.CUBIC_METERS, 3, lambda d: d.current_month_m3),
+    # The month and year counters restart from zero. TOTAL_INCREASING lets the
+    # long-term statistics see the restart; a TOTAL without ``last_reset``
+    # would record it as a negative consumption (#172).
+    _water_total(
+        "current_month_m3",
+        UnitOfVolume.CUBIC_METERS,
+        3,
+        lambda d: d.current_month_m3,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+    ),
     # Litres sensors are exact 1000x of their m³ counterpart; disabled by
     # default so the dashboard isn't doubled up. Users who prefer litres
     # can enable them in Settings -> Devices -> Eaux de Marseille.
@@ -60,9 +70,16 @@ SENSOR_DESCRIPTIONS: tuple[EauxDeMarseilleEntityDescription, ...] = (
         UnitOfVolume.LITERS,
         0,
         lambda d: d.current_month_litres,
+        state_class=SensorStateClass.TOTAL_INCREASING,
         enabled_by_default=False,
     ),
-    _water_total("current_year_m3", UnitOfVolume.CUBIC_METERS, 3, lambda d: d.current_year_m3),
+    _water_total(
+        "current_year_m3",
+        UnitOfVolume.CUBIC_METERS,
+        3,
+        lambda d: d.current_year_m3,
+        state_class=SensorStateClass.TOTAL_INCREASING,
+    ),
     EauxDeMarseilleEntityDescription(
         key="index_m3",
         translation_key="index_m3",
