@@ -36,6 +36,11 @@ updates:
     labels:
       - "dependencies"
     open-pull-requests-limit: 5
+    # Capped on purpose in requirements_test.txt, which says when to lift it.
+    # Remove this entry together with the cap.
+    ignore:
+      - dependency-name: "habluetooth"
+        versions: [">=10"]
     # Group patch/minor bumps into a single PR to reduce noise.
     groups:
       test-dependencies:
