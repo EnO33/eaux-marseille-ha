@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from homeassistant import config_entries
-from homeassistant.const import CONF_PASSWORD
+from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
 
@@ -239,10 +239,38 @@ async def test_reauth_flow_invalid_contract(
     assert result["errors"] == {"base": "invalid_contract"}
 
 
+_NEW_CREDENTIALS = {CONF_USERNAME: "new@example.com", CONF_PASSWORD: "new-password"}
+
+
+async def test_reconfigure_flow_updates_the_credentials(
+    hass: HomeAssistant, mock_client: MagicMock, mock_config_entry
+) -> None:
+    """Reconfigure changes the credentials and keeps the contract, the utility and the title."""
+    data, title = dict(mock_config_entry.data), mock_config_entry.title
+    with ExitStack() as stack:
+        for cm in _full_client_mock(mock_client):
+            stack.enter_context(cm)
+        result = await mock_config_entry.start_reconfigure_flow(hass)
+        assert result["type"] is FlowResultType.FORM
+        assert result["step_id"] == "reconfigure"
+        # The contract and the utility identify the entry: not offered (#174).
+        assert {str(key) for key in result["data_schema"].schema} == set(_NEW_CREDENTIALS)
+
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], user_input=_NEW_CREDENTIALS
+        )
+        await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert mock_config_entry.data == {**data, **_NEW_CREDENTIALS}
+    assert mock_config_entry.title == title
+
+
 async def test_reconfigure_flow_invalid_contract(
     hass: HomeAssistant, mock_client: MagicMock, mock_config_entry
 ) -> None:
-    """Reconfigure keeps the form open on a contract outside the account."""
+    """Reconfigure keeps the form open when the new account does not hold the contract."""
     mock_client.check_contract.side_effect = EauxDeMarseilleContractError("HTTP 404")
 
     with patch(
@@ -251,7 +279,7 @@ async def test_reconfigure_flow_invalid_contract(
     ):
         result = await mock_config_entry.start_reconfigure_flow(hass)
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], user_input=MOCK_CONFIG_ENTRY_DATA
+            result["flow_id"], user_input=_NEW_CREDENTIALS
         )
 
     assert result["type"] is FlowResultType.FORM
@@ -296,26 +324,6 @@ async def test_user_flow_rejects_malformed_contract(
         )
 
     assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {CONF_CONTRACT_ID: "invalid_contract_format"}
-    client_cls.assert_not_called()
-
-
-@pytest.mark.parametrize("contract_id", _MALFORMED_CONTRACT_IDS)
-async def test_reconfigure_flow_rejects_malformed_contract(
-    hass: HomeAssistant, mock_client: MagicMock, mock_config_entry, contract_id: str
-) -> None:
-    """Reconfigure applies the same contract number format check."""
-    with patch(
-        "custom_components.eaux_marseille.config_flow.EauxDeMarseilleClient",
-        return_value=mock_client,
-    ) as client_cls:
-        result = await mock_config_entry.start_reconfigure_flow(hass)
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], user_input={**MOCK_CONFIG_ENTRY_DATA, CONF_CONTRACT_ID: contract_id}
-        )
-
-    assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "reconfigure"
     assert result["errors"] == {CONF_CONTRACT_ID: "invalid_contract_format"}
     client_cls.assert_not_called()
 

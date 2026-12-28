@@ -189,11 +189,13 @@ If you change your portal password, Home Assistant will detect the failed authen
 
 ### Reconfiguration
 
-If you need to change the email address, contract number or even the water utility (e.g. you moved house) without losing the sensor history and imported statistics:
+If your portal email address or password changes, update them without losing the sensor history and imported statistics:
 
 1. **Settings → Devices & Services → Eaux de Marseille → ⋮ menu → Reconfigure**
-2. Edit any field; password is required (same one as the portal)
+2. Edit the email address if needed and enter the portal password
 3. Submit — the integration validates the new credentials and reloads the entry in place
+
+The contract number and the water utility identify the entry and cannot be changed. If you move house, add the new contract as a new entry: the old one keeps its history until you remove it.
 
 ### Multiple contracts
 

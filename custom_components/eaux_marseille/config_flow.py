@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from typing import Any
 
 import voluptuous as vol
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.helpers.selector import (
     SelectSelector,
@@ -49,6 +49,15 @@ _TITLE_PREFIX = {
 # are not verified on a real contract.
 _CONTRACT_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,32}")
 
+STEP_USER_DATA_SCHEMA = vol.Schema(
+    {
+        vol.Required(CONF_PROVIDER, default=DEFAULT_PROVIDER.value): _PROVIDER_SELECTOR,
+        vol.Required(CONF_USERNAME): str,
+        vol.Required(CONF_PASSWORD): str,
+        vol.Required(CONF_CONTRACT_ID): str,
+    }
+)
+
 STEP_REAUTH_DATA_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_PASSWORD): str,
@@ -56,19 +65,12 @@ STEP_REAUTH_DATA_SCHEMA = vol.Schema(
 )
 
 
-def _credentials_schema(current: Mapping[str, Any]) -> vol.Schema:
-    """Return the setup form, pre-filled with ``current`` (never the password)."""
-
-    def required(key: str, default: str | None = None) -> vol.Required:
-        value = current.get(key, default)
-        return vol.Required(key) if value is None else vol.Required(key, default=value)
-
+def _reconfigure_schema(username: str) -> vol.Schema:
+    """Return the reconfigure form, pre-filled with ``username`` (never the password)."""
     return vol.Schema(
         {
-            required(CONF_PROVIDER, DEFAULT_PROVIDER.value): _PROVIDER_SELECTOR,
-            required(CONF_USERNAME): str,
+            vol.Required(CONF_USERNAME, default=username): str,
             vol.Required(CONF_PASSWORD): str,
-            required(CONF_CONTRACT_ID): str,
         }
     )
 
@@ -155,7 +157,7 @@ class EauxDeMarseilleConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call
 
         return self.async_show_form(
             step_id="user",
-            data_schema=_credentials_schema({}),
+            data_schema=STEP_USER_DATA_SCHEMA,
             errors=errors,
         )
 
@@ -168,61 +170,53 @@ class EauxDeMarseilleConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call
     ) -> ConfigFlowResult:
         """Ask the user to re-enter the portal password."""
         entry = self._get_reauth_entry()
-        errors: dict[str, str] = {}
-
-        if user_input is not None:
-            data = {**entry.data, CONF_PASSWORD: user_input[CONF_PASSWORD]}
-            error = await _validate_credentials(data)
-            if error is None:
-                return self.async_update_reload_and_abort(entry, data=data)
-            errors["base"] = error
-
-        return self.async_show_form(
+        return await self._async_step_update_credentials(
+            entry,
+            user_input,
             step_id="reauth_confirm",
             data_schema=STEP_REAUTH_DATA_SCHEMA,
-            description_placeholders={
-                "username": entry.data[CONF_USERNAME],
-            },
-            errors=errors,
+            description_placeholders={"username": entry.data[CONF_USERNAME]},
         )
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Allow the user to change email, contract or provider in place.
+        """Change the portal email address or password in place.
 
-        Useful when the email on the portal changes, or when the user
-        notices a typo in their contract id, without forcing them to
-        delete the entry (which would lose all sensor and statistics
-        history attached to the device).
+        The provider and the contract are not offered: they identify the
+        entry, its device, its entities and its statistics. Another contract
+        is another entry.
         """
         entry = self._get_reconfigure_entry()
+        return await self._async_step_update_credentials(
+            entry,
+            user_input,
+            step_id="reconfigure",
+            data_schema=_reconfigure_schema(entry.data[CONF_USERNAME]),
+            description_placeholders={"title": entry.title},
+        )
+
+    async def _async_step_update_credentials(
+        self,
+        entry: ConfigEntry,
+        user_input: dict[str, Any] | None,
+        *,
+        step_id: str,
+        data_schema: vol.Schema,
+        description_placeholders: dict[str, str],
+    ) -> ConfigFlowResult:
+        """Show a credentials form; once the portal accepts them, update and reload ``entry``."""
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            user_input = _with_clean_contract(user_input)
-            if user_input is None:
-                errors[CONF_CONTRACT_ID] = "invalid_contract_format"
-        if user_input is not None:
-            provider = Provider(user_input[CONF_PROVIDER])
-            # If the provider/contract pair changed, make sure another
-            # entry isn't already using the new identity.
-            await self.async_set_unique_id(f"{provider.value}_{user_input[CONF_CONTRACT_ID]}")
-            self._abort_if_unique_id_mismatch(reason="reconfigure_unique_id_mismatch")
-
-            error = await _validate_credentials(user_input)
+            error = await _validate_credentials({**entry.data, **user_input})
             if error is None:
-                return self.async_update_reload_and_abort(
-                    entry,
-                    data=user_input,
-                    title=_entry_title(provider, user_input[CONF_CONTRACT_ID]),
-                )
+                return self.async_update_reload_and_abort(entry, data_updates=user_input)
             errors["base"] = error
 
-        # Pre-fill the form with the current values so the user only
-        # edits what they want to change.
         return self.async_show_form(
-            step_id="reconfigure",
-            data_schema=_credentials_schema(entry.data),
+            step_id=step_id,
+            data_schema=data_schema,
+            description_placeholders=description_placeholders,
             errors=errors,
         )

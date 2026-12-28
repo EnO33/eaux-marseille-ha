@@ -23,12 +23,10 @@
       },
       "reconfigure": {
         "title": "Reconfigure Eaux de Marseille",
-        "description": "Update the email, password, contract number or utility for this entry. Sensor history and imported statistics are preserved.",
+        "description": "Update the portal credentials of {title}. Sensor history and imported statistics are preserved. To follow another contract, add it as a new entry.",
         "data": {
-          "provider": "Water utility",
           "username": "Email address",
-          "password": "Password",
-          "contract_id": "Contract number"
+          "password": "Password"
         }
       }
     },
@@ -41,8 +39,7 @@
     "abort": {
       "already_configured": "This contract is already configured.",
       "reauth_successful": "Re-authentication was successful.",
-      "reconfigure_successful": "Reconfiguration was successful.",
-      "reconfigure_unique_id_mismatch": "Another entry already exists for this contract on this utility. Remove it before reconfiguring."
+      "reconfigure_successful": "Reconfiguration was successful."
     }
   },
   "selector": {
