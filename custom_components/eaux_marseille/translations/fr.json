@@ -86,11 +86,11 @@
     "update_failed": {
       "message": "Impossible de récupérer les données de consommation depuis le portail : {error}"
     },
-    "service_unknown_entry": {
-      "message": "Aucune entrée Eaux de Marseille avec l'identifiant {entry_id}."
+    "refresh_failed": {
+      "message": "L'actualisation a échoué : {error}"
     },
-    "service_entry_not_loaded": {
-      "message": "L'entrée Eaux de Marseille {entry_id} n'est pas chargée (état : {state})."
+    "statistics_import_failed": {
+      "message": "L'import des statistiques a échoué. Les journaux de Home Assistant indiquent l'erreur d'origine."
     }
   },
   "services": {

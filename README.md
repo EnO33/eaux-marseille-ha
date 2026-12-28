@@ -221,7 +221,7 @@ Useful for:
 
 ### `eaux_marseille.reimport_statistics`
 
-Re-run the historical monthly statistics import. By default the integration only imports new months on each restart — this service forces a full re-fetch from January 2024 onward.
+Re-run the historical monthly statistics import. The integration already refreshes the whole series every day and whenever a new reading arrives; this action does it right away, from January 2024 onward, and reports an error if the import fails.
 
 ```yaml
 action: eaux_marseille.reimport_statistics

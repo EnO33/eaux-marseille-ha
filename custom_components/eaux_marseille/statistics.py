@@ -50,7 +50,7 @@ async def async_import_historical_statistics(
     hass: HomeAssistant,
     client: EauxDeMarseilleClient,
     contract_id: str,
-) -> None:
+) -> bool:
     """Re-import the full monthly statistics series into the HA recorder.
 
     Always re-derives every month from the live portal data and
@@ -60,6 +60,8 @@ async def async_import_historical_statistics(
     Failures surface as a HA repair issue (Settings -> Repairs) so the
     user gets actionable feedback instead of a silent log line. A
     previously raised issue is cleared on the next successful run.
+
+    Returns whether the import succeeded, for the callers that report it.
     """
     issue_id = _ISSUE_STATS_IMPORT_FAILED.format(contract_id=contract_id)
     try:
@@ -120,9 +122,10 @@ async def async_import_historical_statistics(
             translation_placeholders={"contract_id": contract_id},
             learn_more_url="https://github.com/EnO33/eaux-marseille-ha/issues",
         )
-        return
+        return False
     # On success, clear any previously raised repair issue.
     ir.async_delete_issue(hass, DOMAIN, issue_id)
+    return True
 
 
 def daily_statistic_id(contract_id: str) -> str:

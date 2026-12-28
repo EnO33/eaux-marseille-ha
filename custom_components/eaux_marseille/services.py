@@ -19,9 +19,9 @@ import logging
 from typing import TYPE_CHECKING
 
 import voluptuous as vol
-from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, callback
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.service import async_get_config_entry
 
 from ._client_factory import build_client
 from .const import CONF_CONTRACT_ID, DOMAIN
@@ -40,22 +40,9 @@ ATTR_CONFIG_ENTRY = "config_entry"
 _SCHEMA = vol.Schema({vol.Required(ATTR_CONFIG_ENTRY): str})
 
 
-def _resolve_entry(hass: HomeAssistant, entry_id: str) -> EauxDeMarseilleConfigEntry:
-    """Look up an entry by id and validate it belongs to us and is loaded."""
-    entry = hass.config_entries.async_get_entry(entry_id)
-    if entry is None or entry.domain != DOMAIN:
-        raise ServiceValidationError(
-            translation_domain=DOMAIN,
-            translation_key="service_unknown_entry",
-            translation_placeholders={"entry_id": entry_id},
-        )
-    if entry.state is not ConfigEntryState.LOADED:
-        raise ServiceValidationError(
-            translation_domain=DOMAIN,
-            translation_key="service_entry_not_loaded",
-            translation_placeholders={"entry_id": entry_id, "state": str(entry.state)},
-        )
-    return entry  # type: ignore[return-value]  # narrowed by domain check above
+def _get_entry(call: ServiceCall) -> EauxDeMarseilleConfigEntry:
+    """Return the loaded entry the call targets; raise a translated error otherwise."""
+    return async_get_config_entry(call.hass, DOMAIN, call.data[ATTR_CONFIG_ENTRY])
 
 
 @callback
@@ -70,21 +57,36 @@ def async_register_services(hass: HomeAssistant) -> None:
         return
 
     async def _async_refresh(call: ServiceCall) -> None:
-        entry = _resolve_entry(hass, call.data[ATTR_CONFIG_ENTRY])
+        entry = _get_entry(call)
         _LOGGER.info("User-triggered refresh for entry %s", entry.entry_id)
-        await entry.runtime_data.coordinator.async_request_refresh()
+        coordinator = entry.runtime_data.coordinator
+        await coordinator.async_request_refresh()
+        if not coordinator.last_update_success:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="refresh_failed",
+                translation_placeholders={
+                    "error": coordinator.client.redact(str(coordinator.last_exception))
+                },
+            )
 
     async def _async_reimport(call: ServiceCall) -> None:
-        entry = _resolve_entry(hass, call.data[ATTR_CONFIG_ENTRY])
+        entry = _get_entry(call)
         _LOGGER.info("User-triggered statistics re-import for entry %s", entry.entry_id)
         # Use a fresh client so we don't disturb the coordinator's cached
         # session — re-importing a few years of history fires several
         # GETs and we don't want them to interleave with a regular poll.
         client = build_client(entry)
         try:
-            await async_import_historical_statistics(hass, client, entry.data[CONF_CONTRACT_ID])
+            imported = await async_import_historical_statistics(
+                hass, client, entry.data[CONF_CONTRACT_ID]
+            )
         finally:
             await client.close()
+        if not imported:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="statistics_import_failed"
+            )
 
     hass.services.async_register(DOMAIN, SERVICE_REFRESH, _async_refresh, schema=_SCHEMA)
     hass.services.async_register(
