@@ -16,6 +16,7 @@ from typing import Any
 
 from ._auth import PortalAuth
 from ._granularities import Granularities, lacks, parse_granularities
+from ._payload import rows
 from ._ttl_cache import TtlCache
 from .const import GRANULARITIES_TTL_S, PORTAL_TZ
 from .exceptions import (
@@ -77,8 +78,7 @@ class PortalReader:
         else:
             path = self.chart_path(year, granularity)
             data = await self._optional_get(path, f"{granularity} chart") or {}
-        entries: list[dict[str, Any]] = data.get("consommations", [])
-        return entries
+        return rows(data.get("consommations"))
 
     def chart_path(self, year: int, granularity: str) -> str:
         """Build the consumption-chart endpoint path for ``year``.

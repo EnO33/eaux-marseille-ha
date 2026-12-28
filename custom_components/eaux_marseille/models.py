@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
+from ._payload import number, rows
+
 
 @dataclass(frozen=True, slots=True)
 class ConsumptionData:
@@ -71,7 +73,7 @@ class ConsumptionData:
         """
         # The history endpoint is served newest-first: resultats[0] is the
         # latest reading, resultats[1] the previous one.
-        readings = history.get("resultats") or []
+        readings = rows(history.get("resultats"))
         latest = readings[0] if readings else {}
         previous = readings[1] if len(readings) > 1 else {}
 
@@ -81,9 +83,9 @@ class ConsumptionData:
         # dashboard's *present* values over it — backfilling the gaps without
         # letting missing fields wipe a figure the dashboard did provide.
         last_reading = {**latest, **{k: v for k, v in last_billed.items() if v is not None}}
-        index_m3 = last_reading.get("valeurIndex")
+        index_m3 = number(last_reading.get("valeurIndex"))
 
-        monthly_entries = monthly.get("consommations", [])
+        monthly_entries = rows(monthly.get("consommations"))
         # The monthly chart comes back chronological, so the last entry is
         # the current month.
         current_month = monthly_entries[-1] if monthly_entries else {}
@@ -92,10 +94,10 @@ class ConsumptionData:
         month_volumes = [
             volume
             for entry in monthly_entries
-            if (volume := entry.get("volumeConsoEnM3")) is not None
+            if (volume := number(entry.get("volumeConsoEnM3"))) is not None
         ]
         year_total = round(sum(month_volumes), 3) if month_volumes else None
-        daily_average = last_reading.get("moyenne")
+        daily_average = number(last_reading.get("moyenne"))
 
         latest_daily = _latest_by_date(daily_entries or [])
         index_precise = _litres_to_m3(latest_daily.get("valeurIndex"))
@@ -109,17 +111,17 @@ class ConsumptionData:
         return cls(
             index_m3=index_m3,
             index_precise_m3=index_precise,
-            last_reading_m3=last_reading.get("volumeConsoEnM3"),
+            last_reading_m3=number(last_reading.get("volumeConsoEnM3")),
             last_reading_litres=last_reading.get("volumeConsoEnLitres"),
             last_reading_date=_iso_date(last_reading.get("dateReleve")),
             last_reading_days=last_reading.get("nbJours"),
             daily_average_m3=None if daily_average is None else round(daily_average, 4),
-            previous_reading_m3=previous.get("volumeConsoEnM3"),
+            previous_reading_m3=number(previous.get("volumeConsoEnM3")),
             previous_reading_date=_iso_date(previous.get("dateReleve")),
-            current_month_m3=current_month.get("volumeConsoEnM3"),
+            current_month_m3=number(current_month.get("volumeConsoEnM3")),
             current_month_litres=current_month.get("volumeConsoEnLitres"),
             current_year_m3=year_total,
-            total_readings=history.get("nbTotalResultats", 0),
+            total_readings=history.get("nbTotalResultats") or 0,
         )
 
 
@@ -147,10 +149,10 @@ def _latest_by_date(entries: list[dict[str, Any]]) -> dict[str, Any]:
     """
     if not entries:
         return {}
-    return max(entries, key=lambda entry: entry.get("dateReleve", ""))
+    return max(entries, key=lambda entry: str(entry.get("dateReleve") or ""))
 
 
-def _litres_to_m3(litres: float | int | None) -> float | None:
+def _litres_to_m3(value: Any) -> float | None:
     """Convert a litre index to m³, rounded to the litre (3 decimals).
 
     The monthly-chart endpoint reports ``valeurIndex`` in **litres**
@@ -159,9 +161,8 @@ def _litres_to_m3(litres: float | int | None) -> float | None:
     index — exposed as a ``total_increasing`` sensor so Home Assistant
     derives daily/monthly consumption from its deltas.
     """
-    if litres is None:
-        return None
-    return round(float(litres) / 1000, 3)
+    litres = number(value)
+    return None if litres is None else round(litres / 1000, 3)
 
 
 def encode_context_cookie(
